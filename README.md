@@ -396,3 +396,11 @@ docker run -p 8991:8991 mariolazzari/goserver:0.2.0
 docker build -t bootdotdev/awesomeimage:5.4.6 -t bootdotdev/awesomeimage:latest .
 docker push bootdotdev/awesomeimage --all-tags
 ```
+
+## Docker compose
+
+### Dockerfile vs. compose.yaml
+
+One of the most important things to understand about Docker Compose is that it does not replace the Dockerfile. A Dockerfile defines how to build a single image. With Compose, you'll still write a Dockerfile for any custom image your setup needs.
+
+Instead of replacing Docker primitives, Compose adds a compose.yaml file on top. That file declares how to run and connect all the pieces of a multi-container setup – containers, networks, volumes – so you can treat the whole stack as one system.
