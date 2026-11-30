@@ -551,3 +551,23 @@ In this assignment, we're going to make a small change to the Caddyfile. You mig
 ```sh
 docker compose restart load-balancer
 ```
+
+### Stop vs. Down
+
+Compose gives you two ways to shut down a running project: docker compose stop and docker compose down. They sound similar, but they leave different things behind.
+
+#### docker compose stop
+
+docker compose stop stops all running containers in the current project, without removing them and without touching the default network:
+
+```sh
+docker compose stop
+```
+
+#### docker compose down
+
+docker compose down goes further: it stops and removes the project's containers, and deletes the auto-created default network:
+
+```sh
+docker compose down
+```
