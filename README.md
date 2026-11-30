@@ -404,3 +404,150 @@ docker push bootdotdev/awesomeimage --all-tags
 One of the most important things to understand about Docker Compose is that it does not replace the Dockerfile. A Dockerfile defines how to build a single image. With Compose, you'll still write a Dockerfile for any custom image your setup needs.
 
 Instead of replacing Docker primitives, Compose adds a compose.yaml file on top. That file declares how to run and connect all the pieces of a multi-container setup – containers, networks, volumes – so you can treat the whole stack as one system.
+
+### Services
+
+Docker Compose refers to the various things that run in a given stack as services. For our purposes, that basically means each container that we run will be represented by a service. Here's a basic example:
+
+```yaml
+services:
+  web:
+    image: nginx
+    ports:
+      - "8080:80"
+    volumes:
+      - ./index.html:/usr/share/nginx/html/index.html
+  cache:
+    image: redis
+```
+
+This declares two services, web and cache. The web service uses an off-the-shelf nginx image for its container, and the cache service uses Redis. We wouldn't need a Dockerfile for either of those.
+
+web also has a port mapping, 8080:80, which means that localhost:8080 on our local machine will forward to port 80 (HTTP) in the nginx container. And there's a volume mapping, which takes index.html in the same directory as the compose.yaml file (./) and makes it the default index.html that nginx responds with. So when you visit http://localhost:8080, you'll see the contents of ./index.html.
+
+#### docker compose up
+
+Once you have everything defined in compose.yaml, you can launch it by running docker compose up. It'll download or build the container images and run them with whatever config values you set, like ports and volumes.
+
+```sh
+docker compose version
+docker compose up
+# Everything downloads and builds, spins up
+# Command stays running; you see all events live
+```
+
+### Detached Mode
+
+Running docker compose up in the foreground is great when you want to watch container output live, but it ties up your terminal – and hitting Ctrl+C or accidentally closing the terminal session kills the entire stack.
+
+Good thing docker compose up has a detached mode: add --detach or -d. This is just like how we used docker run -d before.
+
+```sh
+docker compose up -d
+```
+
+### Default Network
+
+A huge benefit of Docker Compose is that it automatically creates a bridge network linking all the services in an application. This is called the default network.
+
+Services can communicate with each other by name, and we don't need to mess with docker network create. So if we want to take our two caddy servers, for example, and put them behind a load balancer (also using Caddy...), it requires very little config:
+
+```yaml
+services:
+  caddy1:
+    image: caddy
+    volumes:
+      - ./index1.html:/usr/share/caddy/index.html
+  caddy2:
+    image: caddy
+    volumes:
+      - ./index2.html:/usr/share/caddy/index.html
+  load-balancer:
+    image: caddy
+    ports:
+      - "8880:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+```
+
+We remove the ports from caddy1 and caddy2, making them accessible only within the app's internal network. Then we add a third service to act as the load balancer and expose it on port 8880.
+
+The only other thing we need is a tiny Caddyfile to tell the load balancer what to do. We can save this locally, then bind-mount it into the container at /etc/caddy/Caddyfile:
+
+```sh
+:80
+
+reverse_proxy caddy1:80 caddy2:80 {
+  lb_policy round_robin
+}
+```
+
+### Compose Projects
+
+We've been using different words for the stuff that gets defined in a compose.yaml – like "application" and "stack." That's okay, but Docker Compose's official term for this is a project.
+
+Compose groups all the containers, networks, and volumes from a compose.yaml file into a project, which is named after its directory by default. Our current directory is caddy-compose, so that's also our project name.
+
+#### Checking Project Status
+
+docker compose ps lists the running containers for this project, along with their status and published ports:
+
+```sh
+docker compose ps
+```
+
+Unlike docker ps, which shows every running container on your machine, docker compose ps filters down to just the services defined in the current compose.yaml.
+
+#### Listing All Projects
+
+If you want to see every active Compose project across your machine – from any directory – use docker compose ls:
+
+```sh
+docker compose ls
+docker network ls
+```
+
+### Logs
+
+Running a project in detached mode is convenient because you don't have to hold a terminal session hostage to it. The downside is that you won't necessarily see what's happening inside the containers. But there's an easy solution:
+
+```sh
+docker compose logs
+```
+
+#### Last N Lines
+
+Even one service can generate tons of log lines, especially if it's been running for a while. Sometimes you might just want to look at what's happened in a container recently – for example, after an HTTP request fails with a 500 code.
+
+You can tell docker compose logs to give you the last N log items by adding the -n flag (long form --tail):
+
+```sh
+docker compose logs -n 20
+docker compose logs -n 20 load-balancer
+```
+
+#### Timestamps
+
+It can also help when troubleshooting a service to have log entries printed with their timestamps. Use the -t flag (long form --timestamps) for that:
+
+```sh
+docker compose logs -n 20 -t load-balancer
+# Last 20 entries for load-balancer, timestamped
+```
+
+#### Following Logs
+
+Another super handy feature is "follow mode," which attaches your terminal to the log stream and keeps it open so you can watch events as they happen. Just add the -f flag (long form --follow):
+
+```sh
+docker compose logs -f
+docker compose logs -f load-balancer
+```
+
+#### Restarting a Service
+
+In this assignment, we're going to make a small change to the Caddyfile. You might think that running docker compose up -d again after that would incorporate any updates. But if compose.yaml doesn't change, Compose won't see any need to restart the containers!
+
+```sh
+docker compose restart load-balancer
+```
