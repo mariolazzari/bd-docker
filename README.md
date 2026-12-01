@@ -571,3 +571,37 @@ docker compose down goes further: it stops and removes the project's containers,
 ```sh
 docker compose down
 ```
+
+### Building Images
+
+So far we've kept things simple with off-the-shelf images like Caddy and nginx. All we had to do in compose.yaml was list the image name for each service. Frankly, in the real world, plenty of services are that simple – grab the official caddy image, mount a Caddyfile, and you're done. Compose doesn't fight you on that.
+
+Often, however, you'll need to package your own code into an image (or customize a prebuilt one), which means writing a Dockerfile.
+
+Compose handles this with the build key. In the common scenario where you have a single Dockerfile in the same directory as compose.yaml, you just point build at .:
+
+```yaml
+services:
+  api:
+    build: .
+    ports:
+      - "8080:8080"
+  cache:
+    image: redis
+```
+
+### Multi-Stage Builds
+
+If a Dockerfile is infrastructure as code, why are we still building goserver on our laptops? Three months from now, I'd rather find the build command in the Dockerfile than have to remember it myself.
+
+With a multi-stage build, one Dockerfile does both jobs. Each FROM starts a stage. The first stage uses the official Go image to compile goserver. The second stage produces the image we ship. It starts from Debian and copies only the executable from the first stage, so the final image doesn't contain the Go compiler or the source code.
+
+### FROM scratch
+
+Our goserver image includes a Debian filesystem. How much smaller would the image be if we shipped just the executable? We'd have less data to push and pull, and no Debian packages in the final image to keep up to date.
+
+We can build goserver as a statically linked executable so it can serve requests without loading any shared libraries from the image.
+
+With Docker's FROM scratch, the final stage inherits no files: no shell, no shared libraries, no Debian utilities. Our existing COPY --from=builder adds the only file we need in the image: /bin/goserver.
+
+A
