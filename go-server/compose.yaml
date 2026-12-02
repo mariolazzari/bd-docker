@@ -1,0 +1,10 @@
+services:
+  go-server:
+    image: go:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      PORT: "8992"
+    ports:
+      - "8992:8992"

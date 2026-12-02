@@ -604,4 +604,41 @@ We can build goserver as a statically linked executable so it can serve requests
 
 With Docker's FROM scratch, the final stage inherits no files: no shell, no shared libraries, no Debian utilities. Our existing COPY --from=builder adds the only file we need in the image: /bin/goserver.
 
-A
+### Building Images
+
+So far we've kept things simple with off-the-shelf images like Caddy and nginx. All we had to do in compose.yaml was list the image name for each service. Frankly, in the real world, plenty of services are that simple – grab the official caddy image, mount a Caddyfile, and you're done. Compose doesn't fight you on that.
+
+Often, however, you'll need to package your own code into an image (or customize a prebuilt one), which means writing a Dockerfile.
+
+Compose handles this with the build key. In the common scenario where you have a single Dockerfile in the same directory as compose.yaml, you just point build at .:
+
+```yaml
+services:
+  api:
+    build: .
+    ports:
+      - "8080:8080"
+  cache:
+    image: redis
+```
+
+When you run docker compose up -d, Compose builds the api image from the local Dockerfile, pulls any prebuilt images like redis from a registry, and starts everything together.
+
+### Environment Variables
+
+One advantage of letting Compose build and run your images is that compose.yaml gives you a clean place to declare runtime environment variables:
+
+```yaml
+services:
+  api:
+    build: .
+    environment:
+      PORT: "8080"
+      LOG_LEVEL: debug
+    # A gitignored file for API keys etc.
+    env_file: .env
+```
+
+If you hardcode configuration in a Dockerfile – as we did earlier – you need to rebuild the image every time a value changes. Passing variables on the command line with docker run -e FOO=BAR also works (technically...), but it gets clunky fast.
+
+Declaring env vars in compose.yaml is another "best of both worlds" setup: config is easy to track and decoupled from container images. When you change a variable and rerun docker compose up -d, Compose recreates the container with the new config without rebuilding the image.
