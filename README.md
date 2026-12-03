@@ -642,3 +642,65 @@ services:
 If you hardcode configuration in a Dockerfile – as we did earlier – you need to rebuild the image every time a value changes. Passing variables on the command line with docker run -e FOO=BAR also works (technically...), but it gets clunky fast.
 
 Declaring env vars in compose.yaml is another "best of both worlds" setup: config is easy to track and decoupled from container images. When you change a variable and rerun docker compose up -d, Compose recreates the container with the new config without rebuilding the image.
+
+### Rebuilding Services
+
+So far, we've used a couple of different commands to make Docker Compose pick up changes:
+
+- If we edited compose.yaml (like adding an environment variable) → docker compose up -d detects the change and recreates the container.
+- If we edited a bind-mounted file (like Caddyfile) → docker compose restart restarts the service so it reads the updated file.
+
+But if we make changes to a Dockerfile or any application code or files that get copied into the image, Compose will not detect that automatically. Once the image exists in the local cache, running plain docker compose up -d or docker compose restart just reuses the old image!
+
+To tell Compose explicitly to rebuild the image before recreating the container, add the --build flag:
+
+```sh
+docker compose up -d --build
+```
+
+### Named Volumes
+
+When we set up Caddy earlier, we used bind mounts – mapping files that live on the host system directly into paths inside a container:
+
+```yaml
+services:
+  load-balancer:
+    image: caddy
+    ports:
+      - "8880:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+```
+
+That was the right call for Caddyfile because it would be part of the project repo, saved in version control next to compose.yaml. Every time load-balancer starts, it reads the local config file.
+
+Bind mounts aren't always the best fit, though. When a service manages its own runtime data – like DB records or blog posts – it's usually better to let Docker handle the storage with a named volume.
+
+#### Two-Part Syntax
+
+Configuring a named volume in compose.yaml takes two parts: declaring the volume in a top-level volumes section (parallel to services), and mounting it inside the service that uses it.
+
+```yaml
+services:
+  db:
+    image: postgres
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+
+volumes:
+  pg-data:
+```
+
+##### Volumes Persist
+
+Running docker compose stop, or even docker compose down, does not remove named volumes. Containers are meant to be ephemeral, created and destroyed as needed. Application data is not that way. Once a named volume exists, recreating containers with down and up automatically reattaches the same data.
+
+### Cleanup
+
+Docker-managed volumes are ordinarily left alone by docker compose down – and for good reason. When you genuinely want a thorough cleanup that removes volumes too, pass the --volumes flag:
+
+```sh
+docker compose down --volumes
+```
+
+The --volumes flag (short form -v) tells Compose to delete any named volumes declared in the top-level volumes block of the current compose.yaml, along with any anonymous volumes attached to the project's services.
